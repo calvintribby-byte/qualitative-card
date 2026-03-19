@@ -1,0 +1,267 @@
+@rendermode InteractiveServer
+@using QualitativeKpiSample.Models
+@inject IJSRuntime JSRuntime
+
+<div class="content-block-editor @GetCssClass()" @onclick="StartEditing">
+    @if (IsEditing)
+    {
+        <div class="content-block-controls">
+            <div class="control-buttons">
+                <button class="btn btn-sm btn-success" @onclick="SaveBlock" @onclick:stopPropagation="true">
+                    <i class="bi bi-check"></i>
+                </button>
+                <button class="btn btn-sm btn-secondary" @onclick="CancelEdit" @onclick:stopPropagation="true">
+                    <i class="bi bi-x"></i>
+                </button>
+                <button class="btn btn-sm btn-danger" @onclick="DeleteBlock" @onclick:stopPropagation="true">
+                    <i class="bi bi-trash"></i>
+                </button>
+            </div>
+
+            @if (Block.Type != ContentBlockType.Divider)
+            {
+                <div class="formatting-controls">
+                    <select class="form-select form-select-sm" @bind="Block.Type" @onclick:stopPropagation="true">
+                        <option value="@ContentBlockType.Text">Text</option>
+                        <option value="@ContentBlockType.Heading">Heading</option>
+                        <option value="@ContentBlockType.Quote">Quote</option>
+                        <option value="@ContentBlockType.Image">Image</option>
+                    </select>
+
+                    @if (Block.Type == ContentBlockType.Heading)
+                    {
+                        <select class="form-select form-select-sm" @bind="Block.Style.HeadingLevel" @onclick:stopPropagation="true">
+                            <option value="@HeadingLevel.H1">H1</option>
+                            <option value="@HeadingLevel.H2">H2</option>
+                            <option value="@HeadingLevel.H3">H3</option>
+                            <option value="@HeadingLevel.H4">H4</option>
+                        </select>
+                    }
+
+                    @if (Block.Type == ContentBlockType.Image)
+                    {
+                        <select class="form-select form-select-sm" @bind="Block.Style.ImageAlignment" @onclick:stopPropagation="true">
+                            <option value="left">Left</option>
+                            <option value="right">Right</option>
+                            <option value="center">Center</option>
+                            <option value="full">Full Width</option>
+                        </select>
+                        <input type="range" min="25" max="100" step="25" @bind="Block.Style.ImageWidth" class="form-range" @onclick:stopPropagation="true" />
+                        <span class="text-muted">@(Block.Style.ImageWidth)%</span>
+                    }
+
+                    <div class="text-formatting">
+                        <button class="btn btn-sm @(Block.Style.IsBold ? "btn-primary" : "btn-outline-secondary")"
+                                @onclick="ToggleBold" @onclick:stopPropagation="true">
+                            <i class="bi bi-type-bold"></i>
+                        </button>
+                        <button class="btn btn-sm @(Block.Style.IsItalic ? "btn-primary" : "btn-outline-secondary")"
+                                @onclick="ToggleItalic" @onclick:stopPropagation="true">
+                            <i class="bi bi-type-italic"></i>
+                        </button>
+                    </div>
+
+                    <select class="form-select form-select-sm" @bind="Block.Style.TextAlignment" @onclick:stopPropagation="true">
+                        <option value="@TextAlignment.Left">Left</option>
+                        <option value="@TextAlignment.Center">Center</option>
+                        <option value="@TextAlignment.Right">Right</option>
+                        <option value="@TextAlignment.Justify">Justify</option>
+                    </select>
+                </div>
+            }
+        </div>
+
+        <div class="content-editor">
+            @if (Block.Type == ContentBlockType.Image)
+            {
+                <div class="image-editor">
+                    <input type="text" class="form-control mb-2" placeholder="Image URL"
+                           @bind="Block.Style.ImageUrl" @onclick:stopPropagation="true" />
+                    <input type="text" class="form-control mb-2" placeholder="Caption (optional)"
+                           @bind="Block.Style.ImageCaption" @onclick:stopPropagation="true" />
+                    @if (!string.IsNullOrEmpty(Block.Style.ImageUrl))
+                    {
+                        <img src="@Block.Style.ImageUrl" class="preview-image" alt="Preview" />
+                    }
+                </div>
+            }
+            else if (Block.Type != ContentBlockType.Divider)
+            {
+                <textarea class="form-control content-textarea"
+                          @bind="Block.Content"
+                          @onclick:stopPropagation="true"
+                          rows="@GetTextareaRows()"
+                          placeholder="@GetPlaceholder()"></textarea>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="content-display" @onmouseover="ShowHover" @onmouseout="HideHover">
+            @if (ShowHoverControls)
+            {
+                <div class="hover-controls">
+                    <button class="btn btn-sm btn-primary" @onclick="StartEditing" @onclick:stopPropagation="true">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <button class="btn btn-sm btn-success" @onclick="() => OnAddBlock.InvokeAsync(Block.Order)" @onclick:stopPropagation="true">
+                        <i class="bi bi-plus"></i>
+                    </button>
+                </div>
+            }
+            @RenderContent()
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public ContentBlock Block { get; set; } = new();
+    [Parameter] public EventCallback<ContentBlock> OnBlockChanged { get; set; }
+    [Parameter] public EventCallback<Guid> OnBlockDeleted { get; set; }
+    [Parameter] public EventCallback<int> OnAddBlock { get; set; }
+
+    private bool IsEditing { get; set; }
+    private bool ShowHoverControls { get; set; }
+    private string OriginalContent { get; set; } = string.Empty;
+    private ContentBlockType OriginalType { get; set; }
+
+    private void StartEditing()
+    {
+        OriginalContent = Block.Content;
+        OriginalType = Block.Type;
+        IsEditing = true;
+        ShowHoverControls = false;
+        StateHasChanged();
+    }
+
+    private async Task SaveBlock()
+    {
+        IsEditing = false;
+        await OnBlockChanged.InvokeAsync(Block);
+        StateHasChanged();
+    }
+
+    private void CancelEdit()
+    {
+        Block.Content = OriginalContent;
+        Block.Type = OriginalType;
+        IsEditing = false;
+        StateHasChanged();
+    }
+
+    private async Task DeleteBlock()
+    {
+        await OnBlockDeleted.InvokeAsync(Block.Id);
+    }
+
+    private void ShowHover() => ShowHoverControls = true;
+    private void HideHover() => ShowHoverControls = false;
+
+    private void ToggleBold() => Block.Style.IsBold = !Block.Style.IsBold;
+    private void ToggleItalic() => Block.Style.IsItalic = !Block.Style.IsItalic;
+
+    private string GetCssClass()
+    {
+        var classes = new List<string> { "content-block" };
+        classes.Add($"block-type-{Block.Type.ToString().ToLower()}");
+        classes.Add($"text-{Block.Style.TextAlignment.ToString().ToLower()}");
+
+        if (Block.Type == ContentBlockType.Image && !string.IsNullOrEmpty(Block.Style.ImageAlignment))
+            classes.Add($"image-{Block.Style.ImageAlignment}");
+
+        return string.Join(" ", classes);
+    }
+
+    private int GetTextareaRows()
+    {
+        return Block.Type switch
+        {
+            ContentBlockType.Heading => 1,
+            ContentBlockType.Quote => 3,
+            ContentBlockType.Text => 4,
+            _ => 2
+        };
+    }
+
+    private string GetPlaceholder()
+    {
+        return Block.Type switch
+        {
+            ContentBlockType.Heading => "Enter heading text...",
+            ContentBlockType.Quote => "Enter quote text...",
+            ContentBlockType.Text => "Enter your text content...",
+            _ => "Enter content..."
+        };
+    }
+
+    private RenderFragment RenderContent() => __builder =>
+    {
+        switch (Block.Type)
+        {
+            case ContentBlockType.Text:
+                <div class="text-content" style="@GetTextStyle()">
+                    @((MarkupString)FormatText(Block.Content))
+                </div>
+                break;
+
+            case ContentBlockType.Heading:
+                @switch (Block.Style.HeadingLevel)
+                {
+                    case HeadingLevel.H1:
+                        <h1 style="@GetTextStyle()">@Block.Content</h1>
+                        break;
+                    case HeadingLevel.H2:
+                        <h2 style="@GetTextStyle()">@Block.Content</h2>
+                        break;
+                    case HeadingLevel.H3:
+                        <h3 style="@GetTextStyle()">@Block.Content</h3>
+                        break;
+                    case HeadingLevel.H4:
+                        <h4 style="@GetTextStyle()">@Block.Content</h4>
+                        break;
+                }
+                break;
+
+            case ContentBlockType.Quote:
+                <blockquote class="blockquote" style="@GetTextStyle()">
+                    <p class="mb-0">@Block.Content</p>
+                </blockquote>
+                break;
+
+            case ContentBlockType.Image:
+                @if (!string.IsNullOrEmpty(Block.Style.ImageUrl))
+                {
+                    <figure class="image-block" style="width: @(Block.Style.ImageWidth)%;">
+                        <img src="@Block.Style.ImageUrl" alt="Content image" class="img-fluid" />
+                        @if (!string.IsNullOrEmpty(Block.Style.ImageCaption))
+                        {
+                            <figcaption class="mt-2 text-muted">@Block.Style.ImageCaption</figcaption>
+                        }
+                    </figure>
+                }
+                break;
+
+            case ContentBlockType.Divider:
+                <hr class="content-divider" />
+                break;
+        }
+    };
+
+    private string GetTextStyle()
+    {
+        var styles = new List<string>();
+
+        if (Block.Style.IsBold) styles.Add("font-weight: bold");
+        if (Block.Style.IsItalic) styles.Add("font-style: italic");
+        if (Block.Style.TextColor != "#000000") styles.Add($"color: {Block.Style.TextColor}");
+        if (Block.Style.BackgroundColor != "transparent") styles.Add($"background-color: {Block.Style.BackgroundColor}");
+
+        return string.Join("; ", styles);
+    }
+
+    private string FormatText(string text)
+    {
+        if (string.IsNullOrEmpty(text)) return string.Empty;
+        return text.Replace("\n", "<br/>");
+    }
+}

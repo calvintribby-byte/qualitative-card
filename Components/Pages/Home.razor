@@ -1,0 +1,71 @@
+﻿@page "/"
+@using QualitativeKpiSample.Models
+@using QualitativeKpiSample.Components
+
+<PageTitle>Qualitative KPI Sample</PageTitle>
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1>Qualitative KPI Cards</h1>
+                <button class="btn btn-success" @onclick="AddNewKpi">
+                    <i class="bi bi-plus-lg"></i> Add New KPI
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        @foreach (var kpi in KpiCards)
+        {
+            <div class="col-lg-6 col-xl-4 mb-4">
+                <QualitativeKpiCard Kpi="@kpi" OnKpiChanged="HandleKpiChanged" />
+            </div>
+        }
+
+        @if (!KpiCards.Any())
+        {
+            <div class="col-12">
+                <div class="text-center p-5">
+                    <div class="mb-4">
+                        <i class="bi bi-card-text display-1 text-muted"></i>
+                    </div>
+                    <h3 class="text-muted">No KPI Cards Yet</h3>
+                    <p class="text-muted">Get started by creating your first qualitative KPI card.</p>
+                    <button class="btn btn-primary btn-lg" @onclick="AddNewKpi">
+                        <i class="bi bi-plus-lg"></i> Create First KPI
+                    </button>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    private List<QualitativeKpi> KpiCards = new();
+
+    protected override void OnInitialized()
+    {
+        // Initialize with a sample KPI
+        AddNewKpi();
+    }
+
+    private void AddNewKpi()
+    {
+        var newKpi = new QualitativeKpi
+        {
+            Title = $"Qualitative KPI {KpiCards.Count + 1}",
+            Layout = LayoutTemplate.SingleColumn
+        };
+
+        KpiCards.Add(newKpi);
+        StateHasChanged();
+    }
+
+    private void HandleKpiChanged(QualitativeKpi kpi)
+    {
+        // In a real app, this would save to database
+        StateHasChanged();
+    }
+}

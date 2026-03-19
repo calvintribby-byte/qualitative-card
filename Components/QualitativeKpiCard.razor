@@ -1,0 +1,253 @@
+@rendermode InteractiveServer
+@using QualitativeKpiSample.Models
+@inject IJSRuntime JSRuntime
+
+<div class="qualitative-kpi-card layout-@(Kpi.Layout.ToString().ToLower().Replace("style", ""))">
+    <div class="kpi-header">
+        <h3 class="kpi-title">@Kpi.Title</h3>
+        <div class="header-controls">
+            @if (IsEditMode)
+            {
+                <div class="layout-selector">
+                    <label>Layout:</label>
+                    <select class="form-select form-select-sm" @bind="Kpi.Layout">
+                        <option value="@LayoutTemplate.SingleColumn">Single Column</option>
+                        <option value="@LayoutTemplate.TwoColumn">Two Column</option>
+                        <option value="@LayoutTemplate.MagazineStyle">Magazine</option>
+                        <option value="@LayoutTemplate.ImageFirst">Image First</option>
+                        <option value="@LayoutTemplate.TextFirst">Text First</option>
+                    </select>
+                </div>
+            }
+            <button class="edit-mode-toggle @(IsEditMode ? "editing" : "")" @onclick="ToggleEditMode">
+                @if (IsEditMode)
+                {
+                    <i class="bi bi-check-lg"></i> <text>Done</text>
+                }
+                else
+                {
+                    <i class="bi bi-pencil"></i> <text>Edit</text>
+                }
+            </button>
+        </div>
+    </div>
+
+    <div class="content-blocks-container">
+        @if (Kpi.ContentBlocks.Any())
+        {
+            @foreach (var block in Kpi.ContentBlocks.OrderBy(b => b.Order))
+            {
+                <ContentBlockEditor Block="@block"
+                                   OnBlockChanged="HandleBlockChanged"
+                                   OnBlockDeleted="HandleBlockDeleted"
+                                   OnAddBlock="HandleAddBlock" />
+            }
+        }
+        else
+        {
+            <div class="text-center text-muted p-4">
+                @if (IsEditMode)
+                {
+                    <p>No content blocks yet. Click "Add Block" to get started!</p>
+                }
+                else
+                {
+                    <p>Click "Edit" to start adding content to this KPI card.</p>
+                }
+            </div>
+        }
+
+        @if (IsEditMode)
+        {
+            <button class="add-block-button" @onclick="AddNewBlock">
+                <i class="bi bi-plus-lg"></i> Add Block
+            </button>
+        }
+    </div>
+
+    @if (IsEditMode)
+    {
+        <div class="mt-3 text-end">
+            <button class="btn btn-outline-primary btn-sm me-2" @onclick="AddSampleContent">
+                <i class="bi bi-magic"></i> Add Sample Content
+            </button>
+            <button class="btn btn-outline-danger btn-sm" @onclick="ClearAllContent">
+                <i class="bi bi-trash"></i> Clear All
+            </button>
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public QualitativeKpi Kpi { get; set; } = new();
+    [Parameter] public EventCallback<QualitativeKpi> OnKpiChanged { get; set; }
+
+    private bool IsEditMode { get; set; } = false;
+
+    private void ToggleEditMode()
+    {
+        IsEditMode = !IsEditMode;
+        Console.WriteLine($"Edit mode toggled to: {IsEditMode}");
+        StateHasChanged();
+    }
+
+    private async Task HandleBlockChanged(ContentBlock block)
+    {
+        Kpi.LastModified = DateTime.Now;
+        await OnKpiChanged.InvokeAsync(Kpi);
+        StateHasChanged();
+    }
+
+    private async Task HandleBlockDeleted(Guid blockId)
+    {
+        var blockToRemove = Kpi.ContentBlocks.FirstOrDefault(b => b.Id == blockId);
+        if (blockToRemove != null)
+        {
+            Kpi.ContentBlocks.Remove(blockToRemove);
+            ReorderBlocks();
+            Kpi.LastModified = DateTime.Now;
+            await OnKpiChanged.InvokeAsync(Kpi);
+            StateHasChanged();
+        }
+    }
+
+    private async Task HandleAddBlock(int afterOrder)
+    {
+        var newBlock = new ContentBlock
+        {
+            Type = ContentBlockType.Text,
+            Order = afterOrder + 1,
+            Content = ""
+        };
+
+        // Shift existing blocks down
+        foreach (var block in Kpi.ContentBlocks.Where(b => b.Order > afterOrder))
+        {
+            block.Order++;
+        }
+
+        Kpi.ContentBlocks.Add(newBlock);
+        Kpi.LastModified = DateTime.Now;
+        await OnKpiChanged.InvokeAsync(Kpi);
+        StateHasChanged();
+    }
+
+    private async Task AddNewBlock()
+    {
+        var newOrder = Kpi.ContentBlocks.Any() ? Kpi.ContentBlocks.Max(b => b.Order) + 1 : 1;
+        var newBlock = new ContentBlock
+        {
+            Type = ContentBlockType.Text,
+            Order = newOrder,
+            Content = ""
+        };
+
+        Kpi.ContentBlocks.Add(newBlock);
+        Kpi.LastModified = DateTime.Now;
+        await OnKpiChanged.InvokeAsync(Kpi);
+        StateHasChanged();
+    }
+
+    private void ReorderBlocks()
+    {
+        var orderedBlocks = Kpi.ContentBlocks.OrderBy(b => b.Order).ToList();
+        for (int i = 0; i < orderedBlocks.Count; i++)
+        {
+            orderedBlocks[i].Order = i + 1;
+        }
+    }
+
+    private async Task AddSampleContent()
+    {
+        Kpi.ContentBlocks.Clear();
+
+        // Add sample content similar to the images you showed
+        Kpi.ContentBlocks.AddRange(new List<ContentBlock>
+        {
+            new ContentBlock
+            {
+                Type = ContentBlockType.Heading,
+                Content = "MATERIALITY",
+                Order = 1,
+                Style = new ContentBlockStyle
+                {
+                    HeadingLevel = HeadingLevel.H2,
+                    IsBold = true,
+                    TextAlignment = TextAlignment.Left
+                }
+            },
+            new ContentBlock
+            {
+                Type = ContentBlockType.Text,
+                Content = "Our materiality assessment adopts a double materiality lens, recognising both how external factors affect us and how we affect the world around us.",
+                Order = 2,
+                Style = new ContentBlockStyle
+                {
+                    TextAlignment = TextAlignment.Left
+                }
+            },
+            new ContentBlock
+            {
+                Type = ContentBlockType.Heading,
+                Content = "OUR MATERIAL MATTERS",
+                Order = 3,
+                Style = new ContentBlockStyle
+                {
+                    HeadingLevel = HeadingLevel.H3,
+                    IsBold = true,
+                    TextAlignment = TextAlignment.Left,
+                    BackgroundColor = "#2c3e50",
+                    TextColor = "#ffffff"
+                }
+            },
+            new ContentBlock
+            {
+                Type = ContentBlockType.Text,
+                Content = "Financial materiality (outside-in): We assess how external factors, including economic volatility, climate change, social dynamics, regulatory changes and stakeholder expectations, create risks and opportunities that impact our financial performance. Market position and long-term value creation.\n\nImpact materiality (inside-out): We assess how our operations, strategy and business model impact people, society, the environment and governance systems, recognising our responsibility as a major employer and our community presence as a franchised restaurant business.",
+                Order = 4,
+                Style = new ContentBlockStyle
+                {
+                    TextAlignment = TextAlignment.Left,
+                    FontSize = 14
+                }
+            },
+            new ContentBlock
+            {
+                Type = ContentBlockType.Image,
+                Content = "",
+                Order = 5,
+                Style = new ContentBlockStyle
+                {
+                    ImageUrl = "https://via.placeholder.com/400x300/4a90e2/ffffff?text=Material+Matters+Diagram",
+                    ImageAlignment = "center",
+                    ImageWidth = 80,
+                    ImageCaption = "Our approach to materiality assessment"
+                }
+            },
+            new ContentBlock
+            {
+                Type = ContentBlockType.Quote,
+                Content = "We conduct formal biannual reviews of material matters that could impact our operations while also interrogating emerging risks at the executive committee and board level when they are identified.",
+                Order = 6,
+                Style = new ContentBlockStyle
+                {
+                    TextAlignment = TextAlignment.Left,
+                    IsItalic = true
+                }
+            }
+        });
+
+        Kpi.Layout = LayoutTemplate.SingleColumn;
+        Kpi.LastModified = DateTime.Now;
+        await OnKpiChanged.InvokeAsync(Kpi);
+        StateHasChanged();
+    }
+
+    private async Task ClearAllContent()
+    {
+        Kpi.ContentBlocks.Clear();
+        Kpi.LastModified = DateTime.Now;
+        await OnKpiChanged.InvokeAsync(Kpi);
+        StateHasChanged();
+    }
+}
